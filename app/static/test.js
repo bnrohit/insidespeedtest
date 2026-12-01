@@ -5,6 +5,16 @@ let running = false;
 let emailReceipt = null;
 let diagnosticReceipt = null;
 let latestMbps = 0;
+let latestSummary = null;
+const summaryButton = el('download-summary');
+summaryButton?.addEventListener('click', () => {
+  if (!latestSummary) return;
+  const url = URL.createObjectURL(new Blob([JSON.stringify(latestSummary, null, 2)], {type:'application/json'}));
+  const a = document.createElement('a');
+  a.href = url; a.download = 'internal-speed-test.json';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+});
 const sleep = ms => new Promise(resolve => setTimeout(resolve,ms));
 const fmt = n => Number(n).toFixed(1);
 const nonce = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), b => b.toString(16).padStart(2,'0')).join('');
@@ -102,6 +112,7 @@ async function throughput(mode,seconds,streams,onValue,token) {
 start.addEventListener('click',async()=>{
   if(running)return;
   running=true;start.disabled=true;
+  latestSummary=null;if(summaryButton)summaryButton.disabled=true;
   emailReceipt=null;diagnosticReceipt=null;el('send-email-panel').hidden=true;
   el('diagnostic-send').disabled=true;
   el('diagnostic-pair').disabled=true;
@@ -150,6 +161,8 @@ start.addEventListener('click',async()=>{
       online:navigator.onLine===true,https_rtt_ms:httpsRtt===null?null:Math.min(30000,httpsRtt)};
     const answer=await jsonApi('/api/results',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:session.token,download_mbps:down.mbps,upload_mbps:up.mbps,download_bytes:down.bytes,upload_bytes:up.bytes,...ping,browser_diagnostics:browserDiag})});
     diagnosticReceipt={resultId:answer.result_id,token:session.token};
+    latestSummary={scope:'Internal path to test server, not Internet speed', completed_at:new Date().toISOString(), result_id:answer.result_id, download_mbps:down.mbps, upload_mbps:up.mbps, latency_ms:el('latency').textContent, jitter_ms:el('jitter').textContent};
+    if(summaryButton)summaryButton.disabled=false;
     el('diagnostic-send').disabled=false;
     el('diagnostic-pair').disabled=false;
     el('diagnostic-status').textContent='Result #'+answer.result_id+' ready. Optional: review your locally generated JSON before uploading. Sensitive sections require explicit consent.';
